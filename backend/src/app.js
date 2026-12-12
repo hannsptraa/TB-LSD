@@ -6,6 +6,7 @@ import db from './config/database.js';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import masterRoutes from './routes/master.routes.js';
+import periodeRoutes from './routes/periode.routes.js';
 
 const app = express();
 
@@ -55,5 +56,8 @@ app.use('/api/users', userRoutes);
 
 // Master data routes
 app.use('/api/master', masterRoutes);
+
+//Pendaftaran Periode routes
+app.use('/api/periode-pendaftaran', periodeRoutes);
 
 export default app;
