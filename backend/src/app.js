@@ -7,6 +7,7 @@ import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import masterRoutes from './routes/master.routes.js';
 import periodeRoutes from './routes/periode.routes.js';
+import krsRoutes from './routes/krs.routes.js';
 
 const app = express();
 
@@ -59,5 +60,9 @@ app.use('/api/master', masterRoutes);
 
 //Pendaftaran Periode routes
 app.use('/api/periode-pendaftaran', periodeRoutes);
+
+//Daftar KRS routes
+app.use('/api/krs', krsRoutes);
+
 
 export default app;
