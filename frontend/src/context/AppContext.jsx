@@ -29,14 +29,14 @@ const INITIAL_DB = {
     { id_ruang: 3, nama_ruang: 'Lab Jaringan', kapasitas_kursi: 20 }
   ],
   shift_praktikum: [
-    { id_shift: 1, id_periode: 2, id_mp: 1, id_ruang: 1, hari: 'Senin',  jam_mulai: '08:00', jam_selesai: '10:00', kuota: 3 },
+    { id_shift: 1, id_periode: 2, id_mp: 1, id_ruang: 1, hari: 'Senin', jam_mulai: '08:00', jam_selesai: '10:00', kuota: 3 },
     { id_shift: 2, id_periode: 2, id_mp: 1, id_ruang: 1, hari: 'Selasa', jam_mulai: '13:00', jam_selesai: '15:00', kuota: 3 },
-    { id_shift: 3, id_periode: 2, id_mp: 1, id_ruang: 1, hari: 'Kamis',  jam_mulai: '08:00', jam_selesai: '10:00', kuota: 2 },
+    { id_shift: 3, id_periode: 2, id_mp: 1, id_ruang: 1, hari: 'Kamis', jam_mulai: '08:00', jam_selesai: '10:00', kuota: 2 },
     { id_shift: 4, id_periode: 2, id_mp: 2, id_ruang: 2, hari: 'Selasa', jam_mulai: '08:00', jam_selesai: '10:00', kuota: 3 },
-    { id_shift: 5, id_periode: 2, id_mp: 2, id_ruang: 2, hari: 'Rabu',   jam_mulai: '08:00', jam_selesai: '10:00', kuota: 3 },
-    { id_shift: 6, id_periode: 2, id_mp: 2, id_ruang: 2, hari: 'Jumat',  jam_mulai: '13:30', jam_selesai: '15:30', kuota: 3 },
-    { id_shift: 7, id_periode: 2, id_mp: 3, id_ruang: 3, hari: 'Rabu',   jam_mulai: '13:00', jam_selesai: '15:00', kuota: 3 },
-    { id_shift: 8, id_periode: 2, id_mp: 3, id_ruang: 3, hari: 'Kamis',  jam_mulai: '13:00', jam_selesai: '15:00', kuota: 3 }
+    { id_shift: 5, id_periode: 2, id_mp: 2, id_ruang: 2, hari: 'Rabu', jam_mulai: '08:00', jam_selesai: '10:00', kuota: 3 },
+    { id_shift: 6, id_periode: 2, id_mp: 2, id_ruang: 2, hari: 'Jumat', jam_mulai: '13:30', jam_selesai: '15:30', kuota: 3 },
+    { id_shift: 7, id_periode: 2, id_mp: 3, id_ruang: 3, hari: 'Rabu', jam_mulai: '13:00', jam_selesai: '15:00', kuota: 3 },
+    { id_shift: 8, id_periode: 2, id_mp: 3, id_ruang: 3, hari: 'Kamis', jam_mulai: '13:00', jam_selesai: '15:00', kuota: 3 }
   ],
   krs_semester: [
     { id_krs: 1, id_user: 3, id_periode: 2, status: 'terverifikasi', catatan_verifikasi: null, created_at: '2026-12-07 08:15' },
@@ -133,6 +133,15 @@ export function AppProvider({ children }) {
     }
   });
 
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem('jadwalprak_user');
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      return null;
+    }
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -150,10 +159,7 @@ export function AppProvider({ children }) {
     }
   }, [currentUserId]);
 
-  const currentUser = useMemo(
-    () => db.users.find((u) => u.id_user === currentUserId) || null,
-    [db.users, currentUserId]
-  );
+  const currentUser = authUser;
 
   const activePeriod = useMemo(
     () => db.periode_pendaftaran.find((p) => p.is_aktif === 1) || db.periode_pendaftaran[0],
@@ -191,29 +197,96 @@ export function AppProvider({ children }) {
   }, [db.shift_praktikum, db.mata_praktikum, db.ruang_lab, db.pendaftaran_shift]);
 
   // Auth Actions (UC-01)
-  const login = (identifier, password) => {
-    const clean = identifier.trim().toLowerCase();
-    if (!clean || !password) {
-      return { ok: false, error: 'Email/NIM/NIP dan password wajib diisi.' };
+
+  // Login menggunakan Express API
+  const login = async (identifier, password) => {
+
+    if (!identifier.trim() || !password) {
+      return {
+        ok: false,
+        error: 'Email/NIM/NIP dan password wajib diisi.'
+      };
     }
-    const found = db.users.find(
-      (u) => u.nomor_induk.toLowerCase() === clean || u.email.toLowerCase() === clean
-    );
-    if (!found) {
-      return { ok: false, error: 'Akun tidak ditemukan dalam sistem JadwalPrak.' };
+
+    try {
+
+      const response = await fetch(
+        'http://localhost:3000/api/auth/login',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            identifier: identifier.trim(),
+            password
+          })
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        return {
+          ok: false,
+          error: result.message || 'Login gagal.'
+        };
+      }
+
+      // Ambil data dari respons Express
+      const { token, user } = result.data;
+
+      // Perbarui state aplikasi
+      setCurrentUserId(user.id_user);
+      setAuthUser(user);
+
+      // Simpan sesi login
+      localStorage.setItem(
+        'jadwalprak_uid',
+        String(user.id_user)
+      );
+
+      localStorage.setItem(
+        'jadwalprak_token',
+        token
+      );
+
+      localStorage.setItem(
+        'jadwalprak_user',
+        JSON.stringify(user)
+      );
+
+      return {
+        ok: true,
+        user
+      };
+
+    } catch (error) {
+
+      console.error('Login Error:', error);
+
+      return {
+        ok: false,
+        error: 'Tidak dapat terhubung ke server JadwalPrak.'
+      };
+
     }
-    if (found.status_aktif !== 1) {
-      return { ok: false, error: 'Akun Anda sedang dinonaktifkan oleh Koordinator Asisten.' };
-    }
-    if ((found.password || 'password123') !== password) {
-      return { ok: false, error: 'Password tidak sesuai. Periksa kembali kata sandi Anda.' };
-    }
-    setCurrentUserId(found.id_user);
-    return { ok: true, user: found };
   };
 
-  const logout = () => setCurrentUserId(null);
 
+  // Logout pengguna
+  const logout = () => {
+
+    setCurrentUserId(null);
+    setAuthUser(null);
+
+    localStorage.removeItem('jadwalprak_uid');
+    localStorage.removeItem('jadwalprak_token');
+    localStorage.removeItem('jadwalprak_user');
+
+  };
+
+  // Reset data demo
   const resetDemo = () => {
     localStorage.removeItem(STORAGE_KEY);
     setDb(INITIAL_DB);
@@ -237,21 +310,21 @@ export function AppProvider({ children }) {
 
       const updatedKrs = existing
         ? prev.krs_semester.map((k) =>
-            k.id_krs === id_krs
-              ? { ...k, status: 'menunggu_verifikasi', catatan_verifikasi: null, created_at: nowStamp() }
-              : k
-          )
+          k.id_krs === id_krs
+            ? { ...k, status: 'menunggu_verifikasi', catatan_verifikasi: null, created_at: nowStamp() }
+            : k
+        )
         : [
-            ...prev.krs_semester,
-            {
-              id_krs,
-              id_user: userId,
-              id_periode: activePeriod.id_periode,
-              status: 'menunggu_verifikasi',
-              catatan_verifikasi: null,
-              created_at: nowStamp()
-            }
-          ];
+          ...prev.krs_semester,
+          {
+            id_krs,
+            id_user: userId,
+            id_periode: activePeriod.id_periode,
+            status: 'menunggu_verifikasi',
+            catatan_verifikasi: null,
+            created_at: nowStamp()
+          }
+        ];
 
       const existingKrsMp = prev.krs_praktikum.filter((x) => x.id_krs === id_krs);
       let nextKrsMpId = Math.max(0, ...prev.krs_praktikum.map((x) => x.id_krs_praktikum)) + 1;
@@ -447,10 +520,10 @@ export function AppProvider({ children }) {
         krs_semester: prev.krs_semester.map((k) =>
           k.id_krs === id_krs
             ? {
-                ...k,
-                status: approve ? 'terverifikasi' : 'ditolak',
-                catatan_verifikasi: approve ? (catatan?.trim() || null) : catatan.trim()
-              }
+              ...k,
+              status: approve ? 'terverifikasi' : 'ditolak',
+              catatan_verifikasi: approve ? (catatan?.trim() || null) : catatan.trim()
+            }
             : k
         ),
         notifikasi: [
@@ -508,16 +581,16 @@ export function AppProvider({ children }) {
         pengajuan_tukar_shift: prev.pengajuan_tukar_shift.map((p) =>
           p.id_pengajuan === id_pengajuan
             ? {
-                ...p,
-                status: approve ? 'disetujui' : 'ditolak',
-                catatan_keputusan: catatan?.trim() || (approve ? 'Disetujui Koordinator Asisten.' : '')
-              }
+              ...p,
+              status: approve ? 'disetujui' : 'ditolak',
+              catatan_keputusan: catatan?.trim() || (approve ? 'Disetujui Koordinator Asisten.' : '')
+            }
             : p
         ),
         pendaftaran_shift: approve
           ? prev.pendaftaran_shift.map((p) =>
-              p.id_pendaftaran === req.id_pendaftaran ? { ...p, id_shift: req.id_shift_tujuan } : p
-            )
+            p.id_pendaftaran === req.id_pendaftaran ? { ...p, id_shift: req.id_shift_tujuan } : p
+          )
           : prev.pendaftaran_shift,
         notifikasi: [
           {
@@ -767,13 +840,13 @@ export function AppProvider({ children }) {
       users: prev.users.map((u) =>
         u.id_user === id_user
           ? {
-              ...u,
-              nomor_induk,
-              nama,
-              email,
-              role: payload.role,
-              ...(payload.password?.trim() ? { password: payload.password.trim() } : {})
-            }
+            ...u,
+            nomor_induk,
+            nama,
+            email,
+            role: payload.role,
+            ...(payload.password?.trim() ? { password: payload.password.trim() } : {})
+          }
           : u
       )
     }));
