@@ -1,4 +1,5 @@
-import React from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -16,6 +17,11 @@ import {
 import { BrandLockup } from './Logo';
 import StatusBadge from './StatusBadge';
 import { useApp } from '../context/AppContext';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+
+const NOTIFICATION_UPDATE_EVENT = 'jadwalprak-notifikasi-updated';
 
 const ROLE_MENUS = {
   mahasiswa: [
@@ -40,16 +46,101 @@ const ROLE_MENUS = {
   ]
 };
 
-export default function AppShell({ eyebrow, title, subtitle, headerRight, children }) {
-  const { currentUser, db, activePeriod, isPeriodOpen, logout } = useApp();
+export default function AppShell({
+  eyebrow,
+  title,
+  subtitle,
+  headerRight,
+  children
+}) {
+  const {
+    currentUser,
+    activePeriod,
+    isPeriodOpen,
+    logout
+  } = useApp();
+
   const navigate = useNavigate();
+
+  const [unreadNotif, setUnreadNotif] = useState(0);
+
+  // ==================================================
+  // AMBIL JUMLAH NOTIFIKASI BELUM DIBACA DARI API
+  // ==================================================
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadUnreadNotifications = async () => {
+      const token = localStorage.getItem('jadwalprak_token');
+
+      if (!token || !currentUser?.id_user) {
+        if (mounted) {
+          setUnreadNotif(0);
+        }
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/notifikasi/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.message || 'Gagal mengambil notifikasi.'
+          );
+        }
+
+        if (mounted) {
+          setUnreadNotif(
+            Number(result.data?.unreadCount) || 0
+          );
+        }
+
+      } catch (error) {
+        console.error('Load Notification Count Error:', error);
+      }
+    };
+
+    const handleNotificationUpdate = () => {
+      loadUnreadNotifications();
+    };
+
+    loadUnreadNotifications();
+
+    window.addEventListener(
+      NOTIFICATION_UPDATE_EVENT,
+      handleNotificationUpdate
+    );
+
+    return () => {
+      mounted = false;
+
+      window.removeEventListener(
+        NOTIFICATION_UPDATE_EVENT,
+        handleNotificationUpdate
+      );
+    };
+  }, [currentUser?.id_user]);
+
+
+  // ==================================================
+  // VALIDASI USER
+  // ==================================================
 
   if (!currentUser) return null;
 
   const menus = ROLE_MENUS[currentUser.role] || [];
-  const unreadNotif = db.notifikasi.filter(
-    (n) => n.id_user === currentUser.id_user && n.status_baca === 'belum_dibaca'
-  ).length;
+
+
+  // ==================================================
+  // DATA PROFIL USER
+  // ==================================================
 
   const initials = currentUser.nama
     .replace(/^Dr\.\s+/i, '')
@@ -59,79 +150,147 @@ export default function AppShell({ eyebrow, title, subtitle, headerRight, childr
     .join('')
     .toUpperCase();
 
+
+  // ==================================================
+  // LOGOUT
+  // ==================================================
+
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
+
+  // ==================================================
+  // RENDER UI
+  // ==================================================
+
   return (
     <div className="min-h-screen flex bg-[#F8FAFB] text-[#0F172A]">
-      {/* Solid Institutional Green Sidebar (#0E4D53) */}
+
+      {/* ==================================================
+          SIDEBAR
+      ================================================== */}
+
       <aside className="no-print w-[252px] shrink-0 bg-[#0E4D53] text-white flex flex-col justify-between px-4 py-5 sticky top-0 h-screen">
+
         <div className="space-y-6">
+
+          {/* LOGO */}
           <div className="px-1.5">
             <BrandLockup theme="dark" size="sm" />
           </div>
 
+          {/* MENU NAVIGASI */}
           <nav className="space-y-1">
+
             {menus.map((item) => {
               const Icon = item.icon;
+
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `flex items-center justify-between gap-2.5 px-3 py-2 rounded-[10px] text-[13px] transition-all ${
-                      isActive
-                        ? 'bg-white text-[#0E4D53] font-semibold shadow-sm'
-                        : 'text-white/80 hover:text-white hover:bg-white/10 font-medium'
+                    `flex items-center justify-between gap-2.5 px-3 py-2 rounded-[10px] text-[13px] transition-all ${isActive
+                      ? 'bg-white text-[#0E4D53] font-semibold shadow-sm'
+                      : 'text-white/80 hover:text-white hover:bg-white/10 font-medium'
                     }`
                   }
                 >
                   {({ isActive }) => (
                     <>
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-[17px] h-[17px] shrink-0 ${isActive ? 'text-[#0E4D53]' : 'text-white/75'}`} />
-                        <span className="truncate">{item.label}</span>
+
+                        <Icon
+                          className={`w-[17px] h-[17px] shrink-0 ${isActive
+                              ? 'text-[#0E4D53]'
+                              : 'text-white/75'
+                            }`}
+                        />
+
+                        <span className="truncate">
+                          {item.label}
+                        </span>
+
                       </span>
+
+                      {/* BADGE NOTIFIKASI */}
                       {item.showNotif && unreadNotif > 0 && (
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
-                            isActive ? 'bg-[#0E4D53] text-white' : 'bg-white/20 text-white'
-                          }`}
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${isActive
+                              ? 'bg-[#0E4D53] text-white'
+                              : 'bg-white/20 text-white'
+                            }`}
                         >
                           {unreadNotif}
                         </span>
                       )}
+
                     </>
                   )}
                 </NavLink>
               );
             })}
+
           </nav>
         </div>
 
-        {/* Bottom Period Info & User Footer */}
+
+        {/* ==================================================
+            INFORMASI PERIODE DAN PROFIL USER
+        ================================================== */}
+
         <div className="space-y-3">
+
+          {/* INFORMASI PERIODE AKTIF */}
           <div className="px-3 py-2.5 rounded-[10px] bg-white/[0.08] text-[11px]">
-            <p className="font-semibold uppercase tracking-[0.08em] text-white/70">
-              {activePeriod.semester} {activePeriod.tahun_ajaran}
-            </p>
-            <p className="text-white/95 font-medium mt-0.5">
-              {isPeriodOpen ? 'Pendaftaran dibuka' : 'Pendaftaran ditutup'}
-            </p>
+
+            {activePeriod ? (
+              <>
+                <p className="font-semibold uppercase tracking-[0.08em] text-white/70">
+                  {activePeriod.semester} {activePeriod.tahun_ajaran}
+                </p>
+
+                <p className="text-white/95 font-medium mt-0.5">
+                  {isPeriodOpen
+                    ? 'Pendaftaran dibuka'
+                    : 'Pendaftaran ditutup'}
+                </p>
+              </>
+            ) : (
+              <p className="font-medium text-white/70">
+                Periode aktif belum tersedia.
+              </p>
+            )}
+
           </div>
 
+
+          {/* PROFIL USER */}
           <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-2 px-1">
+
             <div className="flex items-center gap-2.5 min-w-0">
+
               <div className="w-8 h-8 rounded-full bg-white text-[#0E4D53] text-[11px] font-bold flex items-center justify-center shrink-0">
                 {initials}
               </div>
+
               <div className="min-w-0">
-                <p className="text-[12px] font-semibold text-white truncate">{currentUser.nama}</p>
-                <p className="text-[11px] text-white/65 truncate">{currentUser.nomor_induk}</p>
+
+                <p className="text-[12px] font-semibold text-white truncate">
+                  {currentUser.nama}
+                </p>
+
+                <p className="text-[11px] text-white/65 truncate">
+                  {currentUser.nomor_induk}
+                </p>
+
               </div>
+
             </div>
+
+            {/* TOMBOL LOGOUT */}
             <button
               type="button"
               onClick={handleLogout}
@@ -140,55 +299,102 @@ export default function AppShell({ eyebrow, title, subtitle, headerRight, childr
             >
               <LogOut className="w-4 h-4" />
             </button>
+
           </div>
+
         </div>
       </aside>
 
-      {/* Main Content Area */}
+
+      {/* ==================================================
+          MAIN CONTENT AREA
+      ================================================== */}
+
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Slim Clean Top Utility Bar */}
+
+        {/* ==================================================
+            TOP UTILITY BAR
+        ================================================== */}
+
         <header className="no-print h-14 bg-white border-b border-[#EAECF0] px-8 flex items-center justify-between gap-4 sticky top-0 z-10">
+
           <div className="flex items-center gap-2.5 min-w-0">
+
             {eyebrow && (
               <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-[#64748B] truncate">
                 {eyebrow}
               </span>
             )}
+
           </div>
 
+
           <div className="flex items-center gap-2.5 shrink-0">
-            <StatusBadge status={isPeriodOpen ? 'aktif' : 'tutup'} />
+
+            {/* STATUS PERIODE */}
+            <StatusBadge
+              status={isPeriodOpen ? 'aktif' : 'tutup'}
+            />
+
+
+            {/* JUMLAH NOTIFIKASI MAHASISWA */}
             {currentUser.role === 'mahasiswa' && (
               <NavLink
                 to="/mahasiswa/riwayat"
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#EAECF0] bg-white hover:border-[#CBD5E1] text-[12px] font-medium text-[#334155] transition-colors"
               >
                 <Bell className="w-3.5 h-3.5 text-[#0E4D53]" />
+
                 <span>{unreadNotif}</span>
               </NavLink>
             )}
+
+
+            {/* AVATAR */}
             <div className="w-7 h-7 rounded-full bg-[#0E4D53] text-white text-[11px] font-semibold flex items-center justify-center">
               {initials}
             </div>
+
           </div>
+
         </header>
 
-        {/* Main Workspace Canvas */}
+
+        {/* ==================================================
+            MAIN WORKSPACE CANVAS
+        ================================================== */}
+
         <main className="flex-1 px-8 py-7 max-w-[1280px] w-full mx-auto space-y-6">
-          {/* Clean Editorial Page Heading inside Canvas (Northstar style) */}
+
+          {/* PAGE HEADING */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+
             <div>
+
               <h1 className="text-[26px] font-bold tracking-tight text-[#0F172A] leading-tight">
                 {title}
               </h1>
+
               {subtitle && (
-                <p className="text-[13px] text-[#64748B] mt-1">{subtitle}</p>
+                <p className="text-[13px] text-[#64748B] mt-1">
+                  {subtitle}
+                </p>
               )}
+
             </div>
-            {headerRight && <div className="flex items-center gap-2 shrink-0">{headerRight}</div>}
+
+            {headerRight && (
+              <div className="flex items-center gap-2 shrink-0">
+                {headerRight}
+              </div>
+            )}
+
           </div>
 
+
+          {/* PAGE CONTENT */}
           {children}
+
         </main>
       </div>
     </div>
