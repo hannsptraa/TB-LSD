@@ -10,6 +10,7 @@ import periodeRoutes from './routes/periode.routes.js';
 import krsRoutes from './routes/krs.routes.js';
 import pendaftaranShiftRoutes from './routes/pendaftaranShift.routes.js';
 import tukarShiftRoutes from './routes/tukarShift.routes.js';
+import notifikasiRoutes from './routes/notifikasi.routes.js';
 
 const app = express();
 
@@ -71,5 +72,8 @@ app.use('/api/pendaftaran-shift', pendaftaranShiftRoutes);
 
 //Tukar Shift routes
 app.use('/api/tukar-shift', tukarShiftRoutes);
+
+// Notifikasi routes
+app.use('/api/notifikasi', notifikasiRoutes);
 
 export default app;
