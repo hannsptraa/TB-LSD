@@ -499,3 +499,338 @@ export const submitMyKrs = async (req, res) => {
         }
     }
 };
+
+// ======================================================
+// GET - DAFTAR KRS UNTUK VERIFIKASI KOORDINATOR
+// GET /api/krs/verifikasi
+// ======================================================
+
+export const getKrsForVerification = async (req, res) => {
+    try {
+        // Ambil tepat satu periode akademik aktif
+        const [periods] = await db.execute(`
+            SELECT
+                id_periode,
+                tahun_ajaran,
+                semester
+            FROM periode_pendaftaran
+            WHERE is_aktif = 1
+        `);
+
+        if (periods.length !== 1) {
+            return res.status(200).json({
+                success: true,
+                message: periods.length === 0
+                    ? 'Belum ada periode akademik aktif.'
+                    : 'Terdapat lebih dari satu periode aktif.',
+                data: {
+                    activePeriod: null,
+                    krs: []
+                }
+            });
+        }
+
+        const activePeriod = periods[0];
+
+        // Ambil seluruh pengajuan KRS pada periode aktif
+        const [krsRows] = await db.execute(`
+            SELECT
+                k.id_krs,
+                k.id_user,
+                k.id_periode,
+                k.status,
+                k.catatan_verifikasi,
+                DATE_FORMAT(
+                    k.created_at,
+                    '%Y-%m-%d %H:%i:%s'
+                ) AS created_at,
+                u.nama,
+                u.nomor_induk
+            FROM krs_semester k
+            JOIN users u
+                ON u.id_user = k.id_user
+            WHERE k.id_periode = ?
+            ORDER BY
+                FIELD(
+                    k.status,
+                    'menunggu_verifikasi',
+                    'ditolak',
+                    'terverifikasi'
+                ),
+                k.created_at ASC
+        `, [activePeriod.id_periode]);
+
+        if (krsRows.length === 0) {
+            return res.status(200).json({
+                success: true,
+                message: 'Belum ada pengajuan KRS pada periode aktif.',
+                data: {
+                    activePeriod,
+                    krs: []
+                }
+            });
+        }
+
+        const ids = krsRows.map((item) => item.id_krs);
+        const placeholders = ids.map(() => '?').join(', ');
+
+        // Ambil seluruh mata praktikum untuk KRS yang ditampilkan
+        const [mpRows] = await db.execute(`
+            SELECT
+                kp.id_krs,
+                kp.id_krs_praktikum,
+                mp.id_mp,
+                mp.kode_mp,
+                mp.nama_mp
+            FROM krs_praktikum kp
+            JOIN mata_praktikum mp
+                ON mp.id_mp = kp.id_mp
+            WHERE kp.id_krs IN (${placeholders})
+            ORDER BY mp.kode_mp ASC
+        `, ids);
+
+        // Ambil seluruh jadwal kuliah reguler
+        const [jadwalRows] = await db.execute(`
+            SELECT
+                id_krs,
+                id_jadwal,
+                nama_mata_kuliah,
+                hari,
+                DATE_FORMAT(jam_mulai, '%H:%i') AS jam_mulai,
+                DATE_FORMAT(jam_selesai, '%H:%i') AS jam_selesai
+            FROM jadwal_kuliah_krs
+            WHERE id_krs IN (${placeholders})
+            ORDER BY
+                FIELD(hari, 'Senin', 'Selasa', 'Rabu',
+                      'Kamis', 'Jumat', 'Sabtu'),
+                jam_mulai
+        `, ids);
+
+        // Gabungkan detail dengan data KRS
+        const krs = krsRows.map((item) => {
+            const mataPraktikum = mpRows
+                .filter((mp) => Number(mp.id_krs) === Number(item.id_krs))
+                .map(({ id_krs, ...mp }) => mp);
+
+            const jadwalKuliah = jadwalRows
+                .filter((jadwal) => Number(jadwal.id_krs) === Number(item.id_krs))
+                .map(({ id_krs, ...jadwal }) => jadwal);
+
+            return {
+                ...item,
+                jumlah_praktikum: mataPraktikum.length,
+                mata_praktikum: mataPraktikum,
+                jadwal_kuliah: jadwalKuliah
+            };
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: 'Daftar pengajuan KRS berhasil diambil.',
+            data: {
+                activePeriod,
+                krs
+            }
+        });
+
+    } catch (error) {
+        console.error('Get KRS Verification Error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Gagal mengambil daftar pengajuan KRS.'
+        });
+    }
+};
+
+
+// ======================================================
+// PATCH - SETUJUI / TOLAK KRS
+// PATCH /api/krs/verifikasi/:id
+// ======================================================
+
+export const processKrsVerification = async (req, res) => {
+    const idKrs = Number(req.params.id);
+    const idKoordinator = Number(req.user?.id_user);
+
+    const approve = req.body?.approve;
+    const catatan = String(
+        req.body?.catatan_verifikasi || ''
+    ).trim();
+
+    let connection;
+
+    try {
+        if (!isValidId(idKrs)) {
+            return res.status(400).json({
+                success: false,
+                message: 'ID KRS tidak valid.'
+            });
+        }
+
+        if (!isValidId(idKoordinator)) {
+            return res.status(401).json({
+                success: false,
+                message: 'Identitas koordinator tidak valid.'
+            });
+        }
+
+        if (typeof approve !== 'boolean') {
+            return res.status(400).json({
+                success: false,
+                message: 'Keputusan verifikasi tidak valid.'
+            });
+        }
+
+        if (!approve && !catatan) {
+            return res.status(400).json({
+                success: false,
+                message: 'Catatan wajib diisi untuk menolak KRS.'
+            });
+        }
+
+        if (catatan.length > 255) {
+            return res.status(400).json({
+                success: false,
+                message: 'Catatan maksimal 255 karakter.'
+            });
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        // Kunci KRS supaya tidak diproses dua kali bersamaan
+        const [rows] = await connection.execute(`
+            SELECT
+                id_krs,
+                id_user,
+                id_periode,
+                status
+            FROM krs_semester
+            WHERE id_krs = ?
+            FOR UPDATE
+        `, [idKrs]);
+
+        if (rows.length === 0) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: 'Pengajuan KRS tidak ditemukan.'
+            });
+        }
+
+        const currentKrs = rows[0];
+
+        if (currentKrs.status !== 'menunggu_verifikasi') {
+            await connection.rollback();
+
+            return res.status(409).json({
+                success: false,
+                message: 'KRS ini sudah diproses atau tidak lagi menunggu verifikasi.'
+            });
+        }
+
+        // Pastikan KRS masih berasal dari periode aktif
+        const [activePeriods] = await connection.execute(`
+            SELECT id_periode
+            FROM periode_pendaftaran
+            WHERE is_aktif = 1
+        `);
+
+        if (
+            activePeriods.length !== 1 ||
+            Number(activePeriods[0].id_periode) !== Number(currentKrs.id_periode)
+        ) {
+            await connection.rollback();
+
+            return res.status(409).json({
+                success: false,
+                message: 'KRS tidak berasal dari periode akademik yang sedang aktif.'
+            });
+        }
+
+        const nextStatus = approve ? 'terverifikasi' : 'ditolak';
+
+        const nextNote = approve
+            ? (catatan || null)
+            : catatan;
+
+        // Perbarui status KRS
+        await connection.execute(`
+            UPDATE krs_semester
+            SET
+                status = ?,
+                catatan_verifikasi = ?
+            WHERE id_krs = ?
+        `, [nextStatus, nextNote, idKrs]);
+
+        // Catat aktivitas koordinator
+        await connection.execute(`
+            INSERT INTO audit_logs (
+                id_user,
+                aksi,
+                entitas,
+                id_entitas,
+                keterangan
+            )
+            VALUES (?, ?, 'krs_semester', ?, ?)
+        `, [
+            idKoordinator,
+            approve ? 'verifikasi_krs' : 'tolak_krs',
+            idKrs,
+            approve
+                ? 'Status menjadi terverifikasi.'
+                : 'KRS ditolak. Catatan perbaikan tersimpan pada data KRS'
+        ]);
+
+        // Buat notifikasi untuk mahasiswa
+        await connection.execute(`
+            INSERT INTO notifikasi (
+                id_user,
+                id_krs,
+                id_pendaftaran,
+                id_pengajuan,
+                pesan
+            )
+            VALUES (?, ?, NULL, NULL, ?)
+        `, [
+            currentKrs.id_user,
+            idKrs,
+            approve
+                ? 'KRS semester Anda telah terverifikasi.'
+                : 'KRS Anda ditolak. Silakan periksa catatan verifikasi.'
+        ]);
+
+        await connection.commit();
+
+        return res.status(200).json({
+            success: true,
+            message: approve
+                ? 'KRS berhasil disetujui dan diverifikasi.'
+                : 'KRS berhasil ditolak dengan catatan perbaikan.',
+            data: {
+                id_krs: idKrs,
+                status: nextStatus,
+                catatan_verifikasi: nextNote
+            }
+        });
+
+    } catch (error) {
+        if (connection) {
+            await connection.rollback().catch(() => { });
+        }
+
+        console.error('Process KRS Verification Error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Gagal memproses verifikasi KRS.'
+        });
+
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+};

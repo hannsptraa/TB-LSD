@@ -5,12 +5,36 @@ import { authorizeRoles } from '../middleware/role.middleware.js';
 
 import {
     getMyKrs,
-    submitMyKrs
+    submitMyKrs,
+    getKrsForVerification,
+    processKrsVerification
 } from '../controllers/krs.controller.js';
 
 const router = Router();
 
-// Hanya mahasiswa yang dapat mengakses pengisian KRS
+// ======================================================
+// ENDPOINT KOORDINATOR
+// ======================================================
+
+// Letakkan sebelum middleware mahasiswa
+router.get(
+    '/verifikasi',
+    authenticateToken,
+    authorizeRoles('koordinator'),
+    getKrsForVerification
+);
+
+router.patch(
+    '/verifikasi/:id',
+    authenticateToken,
+    authorizeRoles('koordinator'),
+    processKrsVerification
+);
+
+// ======================================================
+// ENDPOINT MAHASISWA
+// ======================================================
+
 router.use(authenticateToken, authorizeRoles('mahasiswa'));
 
 router.get('/me', getMyKrs);
