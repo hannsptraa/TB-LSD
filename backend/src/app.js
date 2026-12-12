@@ -11,6 +11,7 @@ import krsRoutes from './routes/krs.routes.js';
 import pendaftaranShiftRoutes from './routes/pendaftaranShift.routes.js';
 import tukarShiftRoutes from './routes/tukarShift.routes.js';
 import notifikasiRoutes from './routes/notifikasi.routes.js';
+import laporanRoutes from './routes/laporan.routes.js';
 
 const app = express();
 
@@ -75,5 +76,8 @@ app.use('/api/tukar-shift', tukarShiftRoutes);
 
 // Notifikasi routes
 app.use('/api/notifikasi', notifikasiRoutes);
+
+// Laporan routes
+app.use('/api/laporan', laporanRoutes);
 
 export default app;
