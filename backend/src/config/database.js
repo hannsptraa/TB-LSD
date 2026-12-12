@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import mysql from 'mysql2/promise';
 
+// Membuat connection pool MySQL
 const db = mysql.createPool({
     host: process.env.DB_HOST || '127.0.0.1',
 

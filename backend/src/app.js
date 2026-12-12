@@ -15,19 +15,15 @@ app.use(express.json());
 
 // Health check backend
 app.get('/api/health', (req, res) => {
-
     res.status(200).json({
         success: true,
         message: 'Backend JadwalPrak berjalan!'
     });
-
 });
 
 // Health check database
 app.get('/api/health/database', async (req, res) => {
-
     try {
-
         const [rows] = await db.query(
             'SELECT DATABASE() AS database_name'
         );
@@ -39,16 +35,13 @@ app.get('/api/health/database', async (req, res) => {
         });
 
     } catch (error) {
-
         console.error('Database Error:', error.message);
 
         return res.status(503).json({
             success: false,
             message: 'Database belum berhasil terhubung.'
         });
-
     }
-
 });
 
 // Authentication routes
