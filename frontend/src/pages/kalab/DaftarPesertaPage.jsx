@@ -1,36 +1,180 @@
-import React, { useState } from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
-import { useApp } from '../../context/AppContext';
 
 export default function DaftarPesertaPage() {
-  const { db, shiftsWithQuota } = useApp();
-  const [selectedShiftId, setSelectedShiftId] = useState(shiftsWithQuota[2]?.id_shift || shiftsWithQuota[0]?.id_shift);
+  const [shifts, setShifts] = useState([]);
+  const [selectedShiftId, setSelectedShiftId] = useState('');
+  const [participants, setParticipants] = useState([]);
 
-  const selectedShift = shiftsWithQuota.find((s) => s.id_shift === Number(selectedShiftId));
-  const participants = db.pendaftaran_shift
-    .filter((p) => p.id_shift === Number(selectedShiftId))
-    .map((p) => {
-      const kmp = db.krs_praktikum.find((x) => x.id_krs_praktikum === p.id_krs_praktikum);
-      const krs = db.krs_semester.find((x) => x.id_krs === kmp?.id_krs);
-      const user = db.users.find((u) => u.id_user === krs?.id_user);
-      return { id_pendaftaran: p.id_pendaftaran, created_at: p.created_at, user };
-    })
-    .filter((x) => x.user);
+  const selectedShift = shifts.find(
+    (s) => Number(s.id_shift) === Number(selectedShiftId)
+  );
 
-  const handleDownloadCsv = () => {
-    const header = 'No,NIM,Nama Praktikan,Email,Waktu Terdaftar\n';
-    const rows = participants
-      .map((p, idx) => `${idx + 1},"${p.user.nomor_induk}","${p.user.nama}","${p.user.email}","${p.created_at}"`)
-      .join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `peserta_shift_${selectedShift?.kode_mp || 'lab'}_${selectedShiftId}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Ambil daftar shift dari backend
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchShifts = async () => {
+      try {
+        const token = localStorage.getItem('jadwalprak_token');
+
+        if (!token) {
+          throw new Error('Token login tidak ditemukan.');
+        }
+
+        const response = await fetch(
+          'http://localhost:3000/api/laporan/pemerataan-shift',
+          {
+            headers: {
+              Authorization: `Bearer ${token}`
+            },
+            signal: controller.signal
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Gagal mengambil data shift.');
+        }
+
+        const rows = result.data.shifts || [];
+
+        setShifts(rows);
+
+        setSelectedShiftId((current) => {
+          if (
+            current &&
+            rows.some((s) => Number(s.id_shift) === Number(current))
+          ) {
+            return current;
+          }
+
+          const defaultShift = rows[2] || rows[0];
+
+          return defaultShift ? String(defaultShift.id_shift) : '';
+        });
+
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.error('Fetch Shift Error:', error);
+          window.alert(error.message || 'Gagal mengambil data shift.');
+        }
+      }
+    };
+
+    fetchShifts();
+
+    return () => controller.abort();
+  }, []);
+
+  // Ambil peserta berdasarkan shift yang dipilih
+  useEffect(() => {
+    if (!selectedShiftId) {
+      setParticipants([]);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchParticipants = async () => {
+      try {
+        const token = localStorage.getItem('jadwalprak_token');
+
+        if (!token) {
+          throw new Error('Token login tidak ditemukan.');
+        }
+
+        const response = await fetch(
+          `http://localhost:3000/api/laporan/shift/${selectedShiftId}/peserta`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`
+            },
+            signal: controller.signal
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Gagal mengambil daftar peserta.'
+          );
+        }
+
+        setParticipants(result.data.participants || []);
+
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.error('Fetch Peserta Error:', error);
+          setParticipants([]);
+          window.alert(error.message || 'Gagal mengambil daftar peserta.');
+        }
+      }
+    };
+
+    setParticipants([]);
+    fetchParticipants();
+
+    return () => controller.abort();
+  }, [selectedShiftId]);
+
+  // Download PDF dari backend
+  const handleDownloadPdf = async () => {
+    try {
+      if (!selectedShiftId) {
+        throw new Error('Pilih shift terlebih dahulu.');
+      }
+
+      const token = localStorage.getItem('jadwalprak_token');
+
+      if (!token) {
+        throw new Error('Token login tidak ditemukan.');
+      }
+
+      const response = await fetch(
+        `http://localhost:3000/api/laporan/shift/${selectedShiftId}/pdf`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+
+        throw new Error(
+          result?.message || 'Gagal mengunduh PDF daftar peserta.'
+        );
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.size || blob.type !== 'application/pdf') {
+        throw new Error('File PDF tidak valid.');
+      }
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = `daftar_peserta_shift_${selectedShiftId}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    } catch (error) {
+      console.error('Download PDF Error:', error);
+      window.alert(error.message || 'Gagal mengunduh PDF.');
+    }
   };
 
   return (
@@ -45,25 +189,27 @@ export default function DaftarPesertaPage() {
             <label className="block text-[12px] font-medium text-[#0F172A]">
               Pilih Jadwal Shift Praktikum
             </label>
+
             <select
               value={selectedShiftId}
-              onChange={(e) => setSelectedShiftId(Number(e.target.value))}
+              onChange={(e) => setSelectedShiftId(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-[13px] focus:outline-none focus:border-[#0E4D53]"
             >
-              {shiftsWithQuota.map((s) => (
+              {shifts.map((s) => (
                 <option key={s.id_shift} value={s.id_shift}>
                   {s.kode_mp} · {s.nama_mp} — Shift {s.id_shift} ({s.hari}, {s.jam_mulai}–{s.jam_selesai} · {s.terisi}/{s.kuota})
                 </option>
               ))}
             </select>
           </div>
+
           <button
             type="button"
-            onClick={handleDownloadCsv}
+            onClick={handleDownloadPdf}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0E4D53] hover:bg-[#09383C] text-white text-[13px] font-semibold shrink-0"
           >
             <Download className="w-4 h-4" />
-            <span>Unduh Daftar Peserta (CSV)</span>
+            <span>Unduh Daftar Peserta (PDF)</span>
           </button>
         </div>
 
@@ -72,8 +218,12 @@ export default function DaftarPesertaPage() {
             <h2 className="text-[15px] font-semibold text-[#0F172A]">
               Peserta Terdaftar — {selectedShift?.nama_mp} Shift {selectedShift?.id_shift} ({participants.length} Mahasiswa)
             </h2>
-            {selectedShift && <StatusBadge status={selectedShift.status_shift} />}
+
+            {selectedShift && (
+              <StatusBadge status={selectedShift.status_shift} />
+            )}
           </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -85,21 +235,39 @@ export default function DaftarPesertaPage() {
                   <th className="px-4 py-2.5">Status</th>
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-[#E2E8F0] text-[13px]">
                 {participants.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-[#64748B]">
+                    <td
+                      colSpan={5}
+                      className="px-4 py-6 text-center text-[#64748B]"
+                    >
                       Belum ada praktikan yang terdaftar pada shift ini.
                     </td>
                   </tr>
                 ) : (
                   participants.map((p, idx) => (
                     <tr key={p.id_pendaftaran} className="bg-white">
-                      <td className="px-4 py-3 text-[#64748B]">{idx + 1}</td>
-                      <td className="px-4 py-3 font-mono text-[12px] font-semibold">{p.user.nomor_induk}</td>
-                      <td className="px-4 py-3 font-medium text-[#0F172A]">{p.user.nama}</td>
-                      <td className="px-4 py-3 text-[#64748B]">{p.created_at}</td>
-                      <td className="px-4 py-3"><StatusBadge status="terverifikasi" /></td>
+                      <td className="px-4 py-3 text-[#64748B]">
+                        {idx + 1}
+                      </td>
+
+                      <td className="px-4 py-3 font-mono text-[12px] font-semibold">
+                        {p.nomor_induk}
+                      </td>
+
+                      <td className="px-4 py-3 font-medium text-[#0F172A]">
+                        {p.nama}
+                      </td>
+
+                      <td className="px-4 py-3 text-[#64748B]">
+                        {p.created_at}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <StatusBadge status="terverifikasi" />
+                      </td>
                     </tr>
                   ))
                 )}

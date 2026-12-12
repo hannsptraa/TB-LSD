@@ -25,6 +25,55 @@ export default function JadwalPdfPage() {
     })
     .filter(Boolean);
 
+  const handleDownloadPdf = async () => {
+    try {
+      const token = localStorage.getItem('jadwalprak_token');
+
+      if (!token) {
+        throw new Error('Token login tidak ditemukan.');
+      }
+
+      const response = await fetch(
+        'http://localhost:3000/api/laporan/jadwal-praktikum/pdf',
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+
+        throw new Error(
+          result?.message || 'Gagal mengunduh PDF jadwal praktikum.'
+        );
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.size || blob.type !== 'application/pdf') {
+        throw new Error('File PDF tidak valid.');
+      }
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = `bukti_pendaftaran_${currentUser.nomor_induk}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    } catch (error) {
+      console.error('Download Jadwal PDF Error:', error);
+      window.alert(error.message || 'Gagal mengunduh PDF.');
+    }
+  };
+
   return (
     <AppShell
       eyebrow="PORTAL PRAKTIKAN · JADWAL & BUKTI PDF"
@@ -127,7 +176,7 @@ export default function JadwalPdfPage() {
           <div className="no-print space-y-2 pt-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handleDownloadPdf}
               className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0E4D53] hover:bg-[#09383C] text-white text-[13px] font-semibold"
             >
               <Printer className="w-4 h-4" />
