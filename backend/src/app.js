@@ -5,6 +5,7 @@ import db from './config/database.js';
 
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
+import masterRoutes from './routes/master.routes.js';
 
 const app = express();
 
@@ -51,5 +52,8 @@ app.use('/api/auth', authRoutes);
 
 // User management routes
 app.use('/api/users', userRoutes);
+
+// Master data routes
+app.use('/api/master', masterRoutes);
 
 export default app;

@@ -46,13 +46,14 @@ export const login = async (req, res) => {
             WHERE
                 (role = 'mahasiswa' AND nomor_induk = ?)
                 OR
-                (role = 'koordinator' AND email = ?)
+                (role = 'koordinator' AND (nomor_induk = ? OR email = ?))
                 OR
                 (role = 'kepala_lab' AND nomor_induk = ?)
             LIMIT 1
         `;
 
         const [rows] = await db.execute(query, [
+            loginIdentifier,
             loginIdentifier,
             loginIdentifier,
             loginIdentifier
