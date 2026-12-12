@@ -33,14 +33,18 @@ export default function LoginPage() {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError('');
-    const res = login(identifier, password);
+
+    const res = await login(identifier, password);
+
     if (!res.ok) {
       setError(res.error);
       return;
     }
+
     routeAfterLogin(res.user);
   };
 
