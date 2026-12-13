@@ -548,3 +548,37 @@ export const deletePeriode = async (req, res) => {
         });
     }
 };
+
+
+// GET /api/periode-pendaftaran/publik/aktif
+export const getActivePeriodePublic = async (req, res) => {
+    try {
+        const [rows] = await db.execute(`
+            SELECT
+                id_periode,
+                semester,
+                tahun_ajaran,
+                DATE_FORMAT(tanggal_buka, '%Y-%m-%dT%H:%i') AS tanggal_buka,
+                DATE_FORMAT(tanggal_tutup, '%Y-%m-%dT%H:%i') AS tanggal_tutup,
+                mode_override,
+                is_aktif
+            FROM periode_pendaftaran
+            WHERE is_aktif = 1
+            ORDER BY id_periode DESC
+            LIMIT 1
+        `);
+
+        return res.status(200).json({
+            success: true,
+            data: rows[0] || null
+        });
+
+    } catch (error) {
+        console.error('Get Active Periode Public Error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Gagal mengambil periode akademik aktif.'
+        });
+    }
+};

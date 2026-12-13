@@ -1,35 +1,97 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
-import { BrandLockup, FlaskMark } from '../components/Logo';
+import { BrandLockup } from '../components/Logo';
 import { useApp } from '../context/AppContext';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+
 export default function LoginPage() {
-  const { login, db, activePeriod } = useApp();
+  const { login } = useApp();
   const navigate = useNavigate();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
+  const [activePeriod, setActivePeriod] = useState(null);
 
-  const routeAfterLogin = (user) => {
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadActivePeriod = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/periode-pendaftaran/publik/aktif`
+        );
+
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Gagal mengambil periode akademik.'
+          );
+        }
+
+        if (!cancelled) {
+          setActivePeriod(result.data || null);
+        }
+      } catch (err) {
+        console.error('Load Active Period Error:', err);
+      }
+    };
+
+    loadActivePeriod();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const routeAfterLogin = async (user) => {
     if (user.role === 'koordinator') {
       navigate('/koordinator/dasbor');
       return;
     }
+
     if (user.role === 'kepala_lab') {
       navigate('/kalab/pemerataan');
       return;
     }
-    // Mahasiswa: check KRS gatekeeper (UC-01 -> UC-12)
-    const krs = db.krs_semester.find(
-      (k) => k.id_user === user.id_user && k.id_periode === activePeriod.id_periode
-    );
-    if (!krs || krs.status !== 'terverifikasi') {
-      navigate('/mahasiswa/krs');
-    } else {
-      navigate('/mahasiswa/beranda');
+
+    // Mahasiswa: cek status KRS dari database
+    try {
+      const token = localStorage.getItem('jadwalprak_token');
+
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login kembali.');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/krs/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || 'Gagal memeriksa status KRS.'
+        );
+      }
+
+      const krs = result.data?.krs;
+
+      if (krs?.status === 'terverifikasi') {
+        navigate('/mahasiswa/beranda');
+      } else {
+        navigate('/mahasiswa/krs');
+      }
+
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -45,7 +107,7 @@ export default function LoginPage() {
       return;
     }
 
-    routeAfterLogin(res.user);
+    await routeAfterLogin(res.user);
   };
 
   return (
@@ -77,7 +139,7 @@ export default function LoginPage() {
 
         <div className="relative z-10">
           <p className="text-[10px] font-semibold tracking-[0.12em] uppercase text-white/90">
-            SEMESTER {activePeriod.semester.toUpperCase()} {activePeriod.tahun_ajaran}
+            SEMESTER {activePeriod?.semester ? String(activePeriod.semester).toUpperCase() : '-'} {activePeriod?.tahun_ajaran || ''}
           </p>
         </div>
       </aside>

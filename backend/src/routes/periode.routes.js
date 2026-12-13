@@ -9,12 +9,16 @@ import {
     updatePeriode,
     activatePeriode,
     updateModePeriode,
-    deletePeriode
+    deletePeriode,
+    getActivePeriodePublic
 } from '../controllers/periode.controller.js';
 
 const router = Router();
 
-// Semua endpoint hanya dapat diakses koordinator
+// Endpoint publik: informasi periode aktif
+router.get('/publik/aktif', getActivePeriodePublic);
+
+// Endpoint berikutnya khusus koordinator
 router.use(authenticateToken, authorizeRoles('koordinator'));
 
 router.get('/', getAllPeriode);
