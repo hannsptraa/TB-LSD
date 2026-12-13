@@ -214,9 +214,13 @@ export default function AppShell({
   // LOGOUT
   // ==================================================
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    const result = await logout();
+    navigate('/login', {
+      state: {
+        logoutWarning: result.warning
+      }
+    });
   };
 
   // ==================================================

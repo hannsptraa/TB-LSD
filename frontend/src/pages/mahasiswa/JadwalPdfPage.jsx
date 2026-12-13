@@ -6,6 +6,8 @@ import StatusBadge from '../../components/StatusBadge';
 import { FlaskMark } from '../../components/Logo';
 import { useApp } from '../../context/AppContext';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
 export default function JadwalPdfPage() {
@@ -30,7 +32,7 @@ export default function JadwalPdfPage() {
         }
 
         const response = await fetch(
-          'http://localhost:3000/api/pendaftaran-shift/me',
+          `${API_BASE_URL}/pendaftaran-shift/me`,
           {
             method: 'GET',
             headers: {
@@ -97,7 +99,7 @@ export default function JadwalPdfPage() {
       }
 
       const response = await fetch(
-        'http://localhost:3000/api/laporan/jadwal-praktikum/pdf',
+        `${API_BASE_URL}/laporan/jadwal-praktikum/pdf`,
         {
           headers: {
             Authorization: `Bearer ${token}`

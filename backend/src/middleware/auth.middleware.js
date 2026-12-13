@@ -13,7 +13,16 @@ export const authenticateToken = async (req, res, next) => {
         if (scheme !== 'Bearer' || !token) {
             return res.status(401).json({
                 success: false,
-                message: 'Token autentikasi tidak ditemukan.'
+                message: 'Token autentikasi tidak ditemukan.',
+                data: null
+            });
+        }
+
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({
+                success: false,
+                message: 'Konfigurasi autentikasi belum tersedia.',
+                data: null
             });
         }
 
@@ -26,28 +35,46 @@ export const authenticateToken = async (req, res, next) => {
             }
         );
 
-        // 3. Periksa kembali akun ke database
+        if (
+            !Number.isSafeInteger(decoded.id_user) ||
+            decoded.id_user <= 0 ||
+            typeof decoded.jti !== 'string'
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: 'Token tidak valid. Silakan login kembali.',
+                data: null
+            });
+        }
+
+        // 3. Pastikan token masih terdaftar dan belum dicabut.
         const [rows] = await db.execute(
             `SELECT
-                id_user,
-                nomor_induk,
-                nama,
-                email,
-                role,
-                status_aktif
-             FROM users
-             WHERE id_user = ?
+                u.id_user,
+                u.nomor_induk,
+                u.nama,
+                u.email,
+                u.role,
+                u.status_aktif,
+                s.jti
+             FROM auth_sessions AS s
+             INNER JOIN users AS u ON u.id_user = s.id_user
+             WHERE s.jti = ?
+               AND s.id_user = ?
+               AND s.revoked_at IS NULL
+               AND s.expires_at > UTC_TIMESTAMP()
+               AND u.status_aktif = 1
              LIMIT 1`,
-            [decoded.id_user]
+            [decoded.jti, decoded.id_user]
         );
 
         const user = rows[0];
 
-        // 4. Pastikan akun masih aktif
-        if (!user || Number(user.status_aktif) !== 1) {
+        if (!user) {
             return res.status(401).json({
                 success: false,
-                message: 'Akun tidak ditemukan atau sudah tidak aktif.'
+                message: 'Sesi tidak valid atau akun tidak aktif. Silakan login kembali.',
+                data: null
             });
         }
 
@@ -58,6 +85,10 @@ export const authenticateToken = async (req, res, next) => {
             nama: user.nama,
             email: user.email,
             role: user.role
+        };
+        req.authSession = {
+            id_user: user.id_user,
+            jti: user.jti
         };
 
         // 6. Lanjutkan ke endpoint berikutnya
@@ -72,7 +103,10 @@ export const authenticateToken = async (req, res, next) => {
         ) {
             return res.status(401).json({
                 success: false,
-                message: 'Token tidak valid atau sudah kedaluwarsa.'
+                message: error.name === 'TokenExpiredError'
+                    ? 'Sesi telah kedaluwarsa. Silakan login kembali.'
+                    : 'Token tidak valid. Silakan login kembali.',
+                data: null
             });
         }
 
@@ -80,7 +114,8 @@ export const authenticateToken = async (req, res, next) => {
 
         return res.status(500).json({
             success: false,
-            message: 'Terjadi kesalahan autentikasi.'
+            message: 'Terjadi kesalahan autentikasi.',
+            data: null
         });
     }
 };

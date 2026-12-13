@@ -1,7 +1,8 @@
 import express from 'express';
 
 import {
-    login
+    login,
+    logout
 } from '../controllers/auth.controller.js';
 
 import {
@@ -12,6 +13,9 @@ const router = express.Router();
 
 // POST /api/auth/login
 router.post('/login', login);
+
+// POST /api/auth/logout
+router.post('/logout', authenticateToken, logout);
 
 // GET /api/auth/me
 router.get('/me', authenticateToken, (req, res) => {

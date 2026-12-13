@@ -3,6 +3,9 @@ import React, { useEffect, useState } from 'react';
 import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+
 export default function RekapPemerataanPage() {
   const [rekap, setRekap] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +26,7 @@ export default function RekapPemerataanPage() {
         }
 
         const response = await fetch(
-          'http://localhost:3000/api/laporan/pemerataan-shift',
+          `${API_BASE_URL}/laporan/pemerataan-shift`,
           {
             method: 'GET',
             headers: {

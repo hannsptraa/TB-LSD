@@ -24,11 +24,19 @@ function RequireRole({ role, children }) {
   return children;
 }
 
-export default function App() {
+function AppRoutes() {
+  const { authLoading } = useApp();
+
+  if (authLoading) {
+    return (
+      <main className="min-h-screen flex items-center justify-center text-sm text-slate-600">
+        Memeriksa sesi...
+      </main>
+    );
+  }
+
   return (
-    <AppProvider>
-      <BrowserRouter>
-        <Routes>
+    <Routes>
           <Route path="/login" element={<LoginPage />} />
 
           {/* Portal Mahasiswa */}
@@ -52,7 +60,15 @@ export default function App() {
           <Route path="/kalab/peserta" element={<RequireRole role="kepala_lab"><DaftarPesertaPage /></RequireRole>} />
 
           <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <AppRoutes />
       </BrowserRouter>
     </AppProvider>
   );

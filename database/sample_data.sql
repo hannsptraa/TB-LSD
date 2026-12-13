@@ -1,6 +1,6 @@
 -- JadwalPrak - sample_data.sql (data uji relasional lintas 12 tabel)
--- Jalankan SETELAH schema.sql. Semua akun berpassword: Password123 (hash bcrypt)
-USE jadwalprak;
+-- Jalankan setelah skema tersedia, hanya pada database kosong yang dipilih secara eksplisit.
+-- Semua akun berpassword: Password123 (hash bcrypt)
 
 -- ---------- users: 1 koordinator, 1 kepala lab, 6 mahasiswa ----------
 INSERT INTO users (id_user, nomor_induk, nama, email, password_hash, role, status_aktif) VALUES
@@ -96,21 +96,19 @@ INSERT INTO pendaftaran_shift (id_pendaftaran, id_krs_praktikum, id_shift, creat
 (4, 4,  7,  '2026-12-09 08:03:00', '2026-12-09 08:03:00'),
 (5, 5,  1,  '2026-12-09 08:02:00', '2026-12-09 08:02:00'),
 (6, 6,  9,  '2026-12-09 08:04:00', '2026-12-09 08:04:00'),
-(7, 7,  5,  '2026-12-09 09:15:00', '2026-12-09 09:15:00'),
+(7, 7,  6,  '2026-12-09 09:15:00', '2026-12-10 13:00:00'),
 (8, 8,  11, '2026-12-09 09:16:00', '2026-12-09 09:16:00'),
 (9, 12, 12, '2026-02-03 08:10:00', '2026-02-03 08:10:00');
 
 -- ---------- pengajuan tukar shift ----------
--- dibuat dulu dengan status menunggu (shift tujuan harus beda dari shift pendaftaran saat ini)
-INSERT INTO pengajuan_tukar_shift (id_pengajuan, id_pendaftaran, id_shift, alasan, status, created_at, updated_at) VALUES
-(1, 5, 3, 'Shift Senin pagi bentrok dengan kegiatan organisasi.',          'menunggu', '2026-12-11 10:00:00', '2026-12-11 10:00:00'),
-(2, 7, 6, 'Ada jadwal asistensi skripsi kakak tingkat pada Selasa siang.', 'menunggu', '2026-12-10 11:00:00', '2026-12-10 11:00:00'),
-(3, 1, 3, 'Ingin satu kelas dengan teman sekelompok.',                      'menunggu', '2026-12-10 15:00:00', '2026-12-10 15:00:00');
-
--- keputusan Koordinator: pengajuan 2 disetujui (pendaftaran dipindah), pengajuan 3 ditolak
-UPDATE pendaftaran_shift SET id_shift = 6, updated_at = '2026-12-10 13:00:00' WHERE id_pendaftaran = 7;
-UPDATE pengajuan_tukar_shift SET status = 'disetujui', catatan_keputusan = 'Disetujui, kuota shift tujuan masih tersedia.', updated_at = '2026-12-10 13:00:00' WHERE id_pengajuan = 2;
-UPDATE pengajuan_tukar_shift SET status = 'ditolak', catatan_keputusan = 'Alasan tidak dapat diterima, mohon tetap di shift semula.', updated_at = '2026-12-11 09:30:00' WHERE id_pengajuan = 3;
+-- Status akhir keputusan contoh Koordinator dimasukkan langsung, tanpa UPDATE data lama.
+INSERT INTO pengajuan_tukar_shift (
+    id_pengajuan, id_pendaftaran, id_shift, alasan, status,
+    catatan_keputusan, created_at, updated_at
+) VALUES
+(1, 5, 3, 'Shift Senin pagi bentrok dengan kegiatan organisasi.', 'menunggu', NULL, '2026-12-11 10:00:00', '2026-12-11 10:00:00'),
+(2, 7, 6, 'Ada jadwal asistensi skripsi kakak tingkat pada Selasa siang.', 'disetujui', 'Disetujui, kuota shift tujuan masih tersedia.', '2026-12-10 11:00:00', '2026-12-10 13:00:00'),
+(3, 1, 3, 'Ingin satu kelas dengan teman sekelompok.', 'ditolak', 'Alasan tidak dapat diterima, mohon tetap di shift semula.', '2026-12-10 15:00:00', '2026-12-11 09:30:00');
 
 -- ---------- notifikasi (tepat satu sumber per baris) ----------
 INSERT INTO notifikasi (id_user, id_krs, id_pendaftaran, id_pengajuan, pesan, status_baca, created_at) VALUES

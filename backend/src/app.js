@@ -12,6 +12,7 @@ import pendaftaranShiftRoutes from './routes/pendaftaranShift.routes.js';
 import tukarShiftRoutes from './routes/tukarShift.routes.js';
 import notifikasiRoutes from './routes/notifikasi.routes.js';
 import laporanRoutes from './routes/laporan.routes.js';
+import auditLogsRoutes from './routes/auditLogs.routes.js';
 
 const app = express();
 
@@ -79,5 +80,8 @@ app.use('/api/notifikasi', notifikasiRoutes);
 
 // Laporan routes
 app.use('/api/laporan', laporanRoutes);
+
+// Operational audit log routes
+app.use('/api/audit-logs', auditLogsRoutes);
 
 export default app;

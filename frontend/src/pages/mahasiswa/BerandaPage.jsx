@@ -6,6 +6,9 @@ import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
 import { useApp, isTimeOverlap } from '../../context/AppContext';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+
 export default function BerandaPage() {
   const { currentUser } = useApp();
 
@@ -26,11 +29,11 @@ export default function BerandaPage() {
         };
 
         const [pendaftaranResponse, tukarShiftResponse] = await Promise.all([
-          fetch('http://localhost:3000/api/pendaftaran-shift/me', {
+          fetch(`${API_BASE_URL}/pendaftaran-shift/me`, {
             method: 'GET',
             headers
           }),
-          fetch('http://localhost:3000/api/tukar-shift/me', {
+          fetch(`${API_BASE_URL}/tukar-shift/me`, {
             method: 'GET',
             headers
           })
