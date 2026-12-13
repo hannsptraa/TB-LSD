@@ -3,7 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
-import { useApp } from '../../context/AppContext';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 
 const ACTION_LABELS = {
   ATUR_PERIODE: 'Pengaturan Periode',
@@ -16,11 +18,10 @@ const ACTION_LABELS = {
 };
 
 export default function DasborKoordinatorPage() {
-  const { db } = useApp();
-
   const [krsData, setKrsData] = useState([]);
   const [swapData, setSwapData] = useState([]);
   const [shiftData, setShiftData] = useState([]);
+  const [recentLogs, setRecentLogs] = useState([]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -31,34 +32,44 @@ export default function DasborKoordinatorPage() {
           Authorization: `Bearer ${token}`
         };
 
-        const [krsResponse, swapResponse, masterResponse] =
+        const [krsResponse, swapResponse, masterResponse, logsResponse] =
           await Promise.all([
-            fetch('http://localhost:3000/api/krs/verifikasi', {
+            fetch(`${API_BASE_URL}/krs/verifikasi`, {
               headers
             }),
-            fetch('http://localhost:3000/api/tukar-shift/koordinator', {
+            fetch(`${API_BASE_URL}/tukar-shift/koordinator`, {
               headers
             }),
-            fetch('http://localhost:3000/api/master', {
+            fetch(`${API_BASE_URL}/master`, {
+              headers
+            }),
+            fetch(`${API_BASE_URL}/audit-logs/recent?limit=6`, {
               headers
             })
           ]);
 
-        if (!krsResponse.ok || !swapResponse.ok || !masterResponse.ok) {
+        if (
+          !krsResponse.ok ||
+          !swapResponse.ok ||
+          !masterResponse.ok ||
+          !logsResponse.ok
+        ) {
           throw new Error('Gagal mengambil data dashboard.');
         }
 
-        const [krsResult, swapResult, masterResult] =
+        const [krsResult, swapResult, masterResult, logsResult] =
           await Promise.all([
             krsResponse.json(),
             swapResponse.json(),
-            masterResponse.json()
+            masterResponse.json(),
+            logsResponse.json()
           ]);
 
         if (
           !krsResult.success ||
           !swapResult.success ||
-          !masterResult.success
+          !masterResult.success ||
+          !logsResult.success
         ) {
           throw new Error('Respons API dashboard tidak berhasil.');
         }
@@ -66,6 +77,7 @@ export default function DasborKoordinatorPage() {
         setKrsData(krsResult.data?.krs || []);
         setSwapData(swapResult.data || []);
         setShiftData(masterResult.data?.shifts || []);
+        setRecentLogs(logsResult.data?.logs || []);
       } catch (error) {
         console.error('Gagal memuat dashboard koordinator:', error);
       }
@@ -104,14 +116,6 @@ export default function DasborKoordinatorPage() {
     totalQuota > 0
       ? Math.round((totalParticipants / totalQuota) * 100)
       : 0;
-
-  const recentLogs = [...(db?.audit_logs || [])]
-    .sort(
-      (a, b) =>
-        b.created_at.localeCompare(a.created_at) ||
-        b.id_log - a.id_log
-    )
-    .slice(0, 6);
 
   return (
     <AppShell
@@ -267,6 +271,11 @@ export default function DasborKoordinatorPage() {
               <p className="text-[12px] text-[#64748B] mt-0.5">Rekam jejak operasional laboratorium</p>
             </div>
             <div className="divide-y divide-[#F1F5F9]">
+              {recentLogs.length === 0 && (
+                <p className="py-3 text-[12px] text-[#64748B]">
+                  Belum ada log aktivitas.
+                </p>
+              )}
               {recentLogs.map((log) => (
                 <div key={log.id_log} className="py-3 first:pt-1 last:pb-1 space-y-0.5">
                   <p className="text-[11px] font-semibold text-[#0E4D53]">

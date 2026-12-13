@@ -4,6 +4,9 @@ import { Download } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+
 export default function DaftarPesertaPage() {
   const [shifts, setShifts] = useState([]);
   const [selectedShiftId, setSelectedShiftId] = useState('');
@@ -26,7 +29,7 @@ export default function DaftarPesertaPage() {
         }
 
         const response = await fetch(
-          'http://localhost:3000/api/laporan/pemerataan-shift',
+          `${API_BASE_URL}/laporan/pemerataan-shift`,
           {
             headers: {
               Authorization: `Bearer ${token}`
@@ -89,7 +92,7 @@ export default function DaftarPesertaPage() {
         }
 
         const response = await fetch(
-          `http://localhost:3000/api/laporan/shift/${selectedShiftId}/peserta`,
+          `${API_BASE_URL}/laporan/shift/${selectedShiftId}/peserta`,
           {
             headers: {
               Authorization: `Bearer ${token}`
@@ -137,7 +140,7 @@ export default function DaftarPesertaPage() {
       }
 
       const response = await fetch(
-        `http://localhost:3000/api/laporan/shift/${selectedShiftId}/pdf`,
+        `${API_BASE_URL}/laporan/shift/${selectedShiftId}/pdf`,
         {
           headers: {
             Authorization: `Bearer ${token}`

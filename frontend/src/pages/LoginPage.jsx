@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { BrandLockup } from '../components/Logo';
 import { useApp } from '../context/AppContext';
@@ -8,14 +8,16 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 
 export default function LoginPage() {
-  const { login } = useApp();
+  const { login, authError } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [activePeriod, setActivePeriod] = useState(null);
+  const logoutWarning = location.state?.logoutWarning;
 
   useEffect(() => {
     let cancelled = false;
@@ -156,9 +158,15 @@ export default function LoginPage() {
             </h2>
           </div>
 
-          {error && (
+          {(error || authError) && (
             <div className="px-4 py-3 rounded-lg bg-white border border-[#E2E8F0] border-[#FCA5A5] text-[12px] text-[#B91C1C]">
-              {error}
+              {error || authError}
+            </div>
+          )}
+
+          {logoutWarning && (
+            <div className="px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-800">
+              {logoutWarning}
             </div>
           )}
 
