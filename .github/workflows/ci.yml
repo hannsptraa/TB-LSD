@@ -12,11 +12,11 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=$$MYSQL_ROOT_PASSWORD"
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
@@ -24,7 +24,7 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_USER: root
-      DB_PASSWORD: root
+      DB_PASSWORD: ''
       DB_NAME: jadwal_prak_test
       JWT_SECRET: jadwalprak-ci-only-signing-key
     steps:
