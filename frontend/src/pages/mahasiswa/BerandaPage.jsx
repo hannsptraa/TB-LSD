@@ -1,4 +1,5 @@
-import React from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, ArrowRight } from 'lucide-react';
 import AppShell from '../../components/AppShell';
@@ -6,45 +7,127 @@ import StatusBadge from '../../components/StatusBadge';
 import { useApp, isTimeOverlap } from '../../context/AppContext';
 
 export default function BerandaPage() {
-  const { currentUser, db, activePeriod, shiftsWithQuota } = useApp();
+  const { currentUser } = useApp();
 
-  const krs = db.krs_semester.find(
-    (k) => k.id_user === currentUser.id_user && k.id_periode === activePeriod.id_periode
-  );
-  const krsPraktikum = krs ? db.krs_praktikum.filter((kp) => kp.id_krs === krs.id_krs) : [];
-  const kuliah = krs ? db.jadwal_kuliah_krs.filter((j) => j.id_krs === krs.id_krs) : [];
+  const [dashboardData, setDashboardData] = useState({
+    activePeriod: null,
+    krs: null,
+    shifts: [],
+    pendingSwaps: []
+  });
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const token = localStorage.getItem('jadwalprak_token');
+
+        const headers = {
+          Authorization: `Bearer ${token}`
+        };
+
+        const [pendaftaranResponse, tukarShiftResponse] = await Promise.all([
+          fetch('http://localhost:3000/api/pendaftaran-shift/me', {
+            method: 'GET',
+            headers
+          }),
+          fetch('http://localhost:3000/api/tukar-shift/me', {
+            method: 'GET',
+            headers
+          })
+        ]);
+
+        const [pendaftaranResult, tukarShiftResult] = await Promise.all([
+          pendaftaranResponse.json(),
+          tukarShiftResponse.json()
+        ]);
+
+        if (!pendaftaranResponse.ok || !pendaftaranResult.success) {
+          throw new Error(
+            pendaftaranResult.message || 'Gagal mengambil data pendaftaran shift.'
+          );
+        }
+
+        if (!tukarShiftResponse.ok || !tukarShiftResult.success) {
+          throw new Error(
+            tukarShiftResult.message || 'Gagal mengambil data tukar shift.'
+          );
+        }
+
+        const pendaftaranData = pendaftaranResult.data;
+        const tukarShiftData = tukarShiftResult.data;
+
+        const pendingSwaps = (tukarShiftData?.registeredList || []).filter(
+          (item) => item.pendingRequest !== null
+        );
+
+        setDashboardData({
+          activePeriod: pendaftaranData?.activePeriod || null,
+          krs: pendaftaranData?.krs || null,
+          shifts: pendaftaranData?.shifts || [],
+          pendingSwaps
+        });
+
+      } catch (error) {
+        console.error('Fetch Dashboard Mahasiswa Error:', error);
+      }
+    };
+
+    if (currentUser) {
+      fetchDashboardData();
+    }
+  }, [currentUser]);
+
+  const { activePeriod, krs, shifts, pendingSwaps } = dashboardData;
+
+  const krsPraktikum = krs?.praktikum || [];
+  const kuliah = krs?.jadwal_kuliah || [];
 
   const registeredItems = krsPraktikum.map((kp) => {
-    const mp = db.mata_praktikum.find((m) => m.id_mp === kp.id_mp);
-    const reg = db.pendaftaran_shift.find((p) => p.id_krs_praktikum === kp.id_krs_praktikum);
-    const shift = reg ? shiftsWithQuota.find((s) => s.id_shift === reg.id_shift) : null;
-    return { kp, mp, reg, shift };
+    const reg = kp.pendaftaran;
+    const shift = reg
+      ? shifts.find((s) => Number(s.id_shift) === Number(reg.id_shift))
+      : null;
+
+    return {
+      kp,
+      mp: kp,
+      reg,
+      shift
+    };
   });
 
   const unregistered = registeredItems.filter((item) => !item.reg);
   const completedCount = registeredItems.filter((x) => x.reg).length;
   const totalCount = registeredItems.length;
-  const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-
-  const pendingSwaps = db.pengajuan_tukar_shift.filter(
-    (sw) => sw.status === 'menunggu' && registeredItems.some((ri) => ri.reg?.id_pendaftaran === sw.id_pendaftaran)
-  );
+  const progressPct = totalCount > 0
+    ? Math.round((completedCount / totalCount) * 100)
+    : 0;
 
   // Pick 1 recommended shift for the first unregistered praktikum
   const nextTarget = unregistered[0];
+
   const recommendedShift = nextTarget
-    ? shiftsWithQuota.find(
-        (s) =>
-          s.id_mp === nextTarget.mp.id_mp &&
-          s.sisa_kuota > 0 &&
-          !kuliah.some((k) => k.hari === s.hari && isTimeOverlap(s.jam_mulai, s.jam_selesai, k.jam_mulai, k.jam_selesai))
-      )
+    ? shifts.find(
+      (s) =>
+        Number(s.id_mp) === Number(nextTarget.mp.id_mp) &&
+        Number(s.sisa_kuota) > 0 &&
+        !kuliah.some(
+          (k) =>
+            k.hari === s.hari &&
+            isTimeOverlap(
+              s.jam_mulai,
+              s.jam_selesai,
+              k.jam_mulai,
+              k.jam_selesai
+            )
+        )
+    )
     : null;
 
   return (
     <AppShell
-      eyebrow={`Portal Praktikan · ${activePeriod.semester} ${activePeriod.tahun_ajaran}`}
-      title={`Halo, ${currentUser.nama}`}
+      eyebrow={`Portal Praktikan · ${activePeriod?.semester || '-'} ${activePeriod?.tahun_ajaran || ''}`}
+      title={`Halo, ${currentUser?.nama || 'Mahasiswa'}`}
       subtitle="Pantau status KRS, tenggat pendaftaran, dan jadwal praktikum Anda minggu ini."
       headerRight={
         <Link
@@ -93,7 +176,7 @@ export default function BerandaPage() {
                 {krsPraktikum.length} Praktikum
               </p>
               <p className="text-[12px] text-[#64748B] mt-2">
-                Terdaftar pada KRS {activePeriod.semester} {activePeriod.tahun_ajaran}
+                Terdaftar pada KRS {activePeriod?.semester || '-'} {activePeriod?.tahun_ajaran || ''}
               </p>
             </div>
           </div>
@@ -114,9 +197,8 @@ export default function BerandaPage() {
                   {Array.from({ length: Math.max(totalCount, 4) }).map((_, idx) => (
                     <span
                       key={idx}
-                      className={`w-1.5 rounded-sm ${
-                        idx < completedCount ? 'bg-[#0E4D53] h-6' : 'bg-[#E2E8F0] h-3'
-                      }`}
+                      className={`w-1.5 rounded-sm ${idx < completedCount ? 'bg-[#0E4D53] h-6' : 'bg-[#E2E8F0] h-3'
+                        }`}
                     />
                   ))}
                 </div>
@@ -203,9 +285,8 @@ export default function BerandaPage() {
                 <div key={mp.id_mp} className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
                     <span
-                      className={`w-2.5 h-2.5 rounded-sm mt-1.5 shrink-0 ${
-                        shift ? 'bg-[#0E4D53]' : 'bg-[#CBD5E1]'
-                      }`}
+                      className={`w-2.5 h-2.5 rounded-sm mt-1.5 shrink-0 ${shift ? 'bg-[#0E4D53]' : 'bg-[#CBD5E1]'
+                        }`}
                     />
                     <div className="min-w-0">
                       <p className="text-[13px] font-semibold text-[#0F172A] truncate">
