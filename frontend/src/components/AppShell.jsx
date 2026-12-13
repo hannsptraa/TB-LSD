@@ -53,16 +53,78 @@ export default function AppShell({
   headerRight,
   children
 }) {
-  const {
-    currentUser,
-    activePeriod,
-    isPeriodOpen,
-    logout
-  } = useApp();
+  const { currentUser, logout } = useApp();
 
   const navigate = useNavigate();
 
   const [unreadNotif, setUnreadNotif] = useState(0);
+  const [activePeriod, setActivePeriod] = useState(null);
+  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
+
+  // ==================================================
+  // AMBIL PERIODE AKTIF DARI API
+  // ==================================================
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadActivePeriod = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/periode-pendaftaran/publik/aktif`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.message || 'Gagal mengambil periode aktif.'
+          );
+        }
+
+        if (!mounted) return;
+
+        const periode = result.data || null;
+
+        setActivePeriod(periode);
+
+        if (!periode || Number(periode.is_aktif) !== 1) {
+          setIsPeriodOpen(false);
+          return;
+        }
+
+        let statusOpen = false;
+
+        if (periode.mode_override === 'buka_manual') {
+          statusOpen = true;
+        } else if (periode.mode_override === 'tutup_manual') {
+          statusOpen = false;
+        } else if (periode.mode_override === 'otomatis') {
+          const now = new Date();
+          const buka = new Date(periode.tanggal_buka);
+          const tutup = new Date(periode.tanggal_tutup);
+
+          statusOpen = now >= buka && now < tutup;
+        }
+
+        setIsPeriodOpen(statusOpen);
+
+      } catch (error) {
+        console.error('Load Active Period Error:', error);
+
+        if (mounted) {
+          setActivePeriod(null);
+          setIsPeriodOpen(false);
+        }
+      }
+    };
+
+    loadActivePeriod();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // ==================================================
   // AMBIL JUMLAH NOTIFIKASI BELUM DIBACA DARI API
@@ -128,7 +190,6 @@ export default function AppShell({
     };
   }, [currentUser?.id_user]);
 
-
   // ==================================================
   // VALIDASI USER
   // ==================================================
@@ -136,7 +197,6 @@ export default function AppShell({
   if (!currentUser) return null;
 
   const menus = ROLE_MENUS[currentUser.role] || [];
-
 
   // ==================================================
   // DATA PROFIL USER
@@ -150,7 +210,6 @@ export default function AppShell({
     .join('')
     .toUpperCase();
 
-
   // ==================================================
   // LOGOUT
   // ==================================================
@@ -159,7 +218,6 @@ export default function AppShell({
     logout();
     navigate('/login');
   };
-
 
   // ==================================================
   // RENDER UI
@@ -204,8 +262,8 @@ export default function AppShell({
 
                         <Icon
                           className={`w-[17px] h-[17px] shrink-0 ${isActive
-                              ? 'text-[#0E4D53]'
-                              : 'text-white/75'
+                            ? 'text-[#0E4D53]'
+                            : 'text-white/75'
                             }`}
                         />
 
@@ -219,8 +277,8 @@ export default function AppShell({
                       {item.showNotif && unreadNotif > 0 && (
                         <span
                           className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${isActive
-                              ? 'bg-[#0E4D53] text-white'
-                              : 'bg-white/20 text-white'
+                            ? 'bg-[#0E4D53] text-white'
+                            : 'bg-white/20 text-white'
                             }`}
                         >
                           {unreadNotif}
@@ -235,7 +293,6 @@ export default function AppShell({
 
           </nav>
         </div>
-
 
         {/* ==================================================
             INFORMASI PERIODE DAN PROFIL USER
@@ -265,7 +322,6 @@ export default function AppShell({
             )}
 
           </div>
-
 
           {/* PROFIL USER */}
           <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-2 px-1">
@@ -305,7 +361,6 @@ export default function AppShell({
         </div>
       </aside>
 
-
       {/* ==================================================
           MAIN CONTENT AREA
       ================================================== */}
@@ -328,14 +383,12 @@ export default function AppShell({
 
           </div>
 
-
           <div className="flex items-center gap-2.5 shrink-0">
 
             {/* STATUS PERIODE */}
             <StatusBadge
               status={isPeriodOpen ? 'aktif' : 'tutup'}
             />
-
 
             {/* JUMLAH NOTIFIKASI MAHASISWA */}
             {currentUser.role === 'mahasiswa' && (
@@ -349,7 +402,6 @@ export default function AppShell({
               </NavLink>
             )}
 
-
             {/* AVATAR */}
             <div className="w-7 h-7 rounded-full bg-[#0E4D53] text-white text-[11px] font-semibold flex items-center justify-center">
               {initials}
@@ -358,7 +410,6 @@ export default function AppShell({
           </div>
 
         </header>
-
 
         {/* ==================================================
             MAIN WORKSPACE CANVAS
@@ -390,7 +441,6 @@ export default function AppShell({
             )}
 
           </div>
-
 
           {/* PAGE CONTENT */}
           {children}
