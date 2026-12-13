@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import AppShell from '../../components/AppShell';
@@ -9,21 +9,84 @@ import { useApp } from '../../context/AppContext';
 const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
 export default function JadwalPdfPage() {
-  const { currentUser, db, activePeriod, shiftsWithQuota } = useApp();
 
-  const krs = db.krs_semester.find(
-    (k) => k.id_user === currentUser.id_user && k.id_periode === activePeriod.id_periode
-  );
-  const krsPraktikum = krs ? db.krs_praktikum.filter((kp) => kp.id_krs === krs.id_krs) : [];
-  const kuliah = krs ? db.jadwal_kuliah_krs.filter((j) => j.id_krs === krs.id_krs) : [];
+  const { currentUser } = useApp();
+
+  const [scheduleData, setScheduleData] = useState({
+    activePeriod: null,
+    krs: null,
+    shifts: []
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchSchedule = async () => {
+      try {
+        const token = localStorage.getItem('jadwalprak_token');
+
+        if (!token) {
+          throw new Error('Token autentikasi tidak ditemukan.');
+        }
+
+        const response = await fetch(
+          'http://localhost:3000/api/pendaftaran-shift/me',
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Gagal mengambil jadwal praktikum.'
+          );
+        }
+
+        if (isMounted) {
+          setScheduleData({
+            activePeriod: result.data?.activePeriod || null,
+            krs: result.data?.krs || null,
+            shifts: result.data?.shifts || []
+          });
+        }
+      } catch (error) {
+        console.error('Fetch Jadwal Mahasiswa Error:', error);
+      }
+    };
+
+    if (currentUser) {
+      fetchSchedule();
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUser?.id_user]);
+
+  const { activePeriod, krs, shifts } = scheduleData;
+
+  const krsPraktikum = krs?.praktikum || [];
+  const kuliah = krs?.jadwal_kuliah || [];
 
   const registeredShifts = krsPraktikum
     .map((kp) => {
-      const reg = db.pendaftaran_shift.find((p) => p.id_krs_praktikum === kp.id_krs_praktikum);
-      const shift = reg ? shiftsWithQuota.find((s) => s.id_shift === reg.id_shift) : null;
-      return shift ? { reg, shift } : null;
+      const reg = kp.pendaftaran;
+
+      const shift = reg
+        ? shifts.find(
+          (s) => Number(s.id_shift) === Number(reg.id_shift)
+        )
+        : null;
+
+      return { reg, shift };
     })
-    .filter(Boolean);
+    .filter((item) => item.reg && item.shift);
+
 
   const handleDownloadPdf = async () => {
     try {
@@ -138,7 +201,7 @@ export default function JadwalPdfPage() {
                   KARTU BUKTI PENDAFTARAN
                 </p>
                 <p className="text-[14px] font-bold text-[#0F172A]">
-                  Semester {activePeriod.semester} {activePeriod.tahun_ajaran}
+                  Semester {activePeriod?.semester || '-'} {activePeriod?.tahun_ajaran || ''}
                 </p>
               </div>
             </div>

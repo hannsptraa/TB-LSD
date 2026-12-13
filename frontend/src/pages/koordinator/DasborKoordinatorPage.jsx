@@ -1,4 +1,5 @@
-import React from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
 import StatusBadge from '../../components/StatusBadge';
@@ -15,15 +16,101 @@ const ACTION_LABELS = {
 };
 
 export default function DasborKoordinatorPage() {
-  const { db, shiftsWithQuota } = useApp();
+  const { db } = useApp();
 
-  const pendingKrs = db.krs_semester.filter((k) => k.status === 'menunggu_verifikasi');
-  const pendingSwaps = db.pengajuan_tukar_shift.filter((s) => s.status === 'menunggu');
-  const fullShifts = shiftsWithQuota.filter((s) => s.sisa_kuota === 0);
-  const totalQuota = shiftsWithQuota.reduce((sum, s) => sum + s.kuota, 0);
-  const filledPct = totalQuota > 0 ? Math.round((db.pendaftaran_shift.length / totalQuota) * 100) : 0;
-  const recentLogs = [...db.audit_logs]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id_log - a.id_log)
+  const [krsData, setKrsData] = useState([]);
+  const [swapData, setSwapData] = useState([]);
+  const [shiftData, setShiftData] = useState([]);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const token = localStorage.getItem('jadwalprak_token');
+
+        const headers = {
+          Authorization: `Bearer ${token}`
+        };
+
+        const [krsResponse, swapResponse, masterResponse] =
+          await Promise.all([
+            fetch('http://localhost:3000/api/krs/verifikasi', {
+              headers
+            }),
+            fetch('http://localhost:3000/api/tukar-shift/koordinator', {
+              headers
+            }),
+            fetch('http://localhost:3000/api/master', {
+              headers
+            })
+          ]);
+
+        if (!krsResponse.ok || !swapResponse.ok || !masterResponse.ok) {
+          throw new Error('Gagal mengambil data dashboard.');
+        }
+
+        const [krsResult, swapResult, masterResult] =
+          await Promise.all([
+            krsResponse.json(),
+            swapResponse.json(),
+            masterResponse.json()
+          ]);
+
+        if (
+          !krsResult.success ||
+          !swapResult.success ||
+          !masterResult.success
+        ) {
+          throw new Error('Respons API dashboard tidak berhasil.');
+        }
+
+        setKrsData(krsResult.data?.krs || []);
+        setSwapData(swapResult.data || []);
+        setShiftData(masterResult.data?.shifts || []);
+      } catch (error) {
+        console.error('Gagal memuat dashboard koordinator:', error);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  const pendingKrs = krsData.filter(
+    (k) => k.status === 'menunggu_verifikasi'
+  );
+
+  const verifiedKrs = krsData.filter(
+    (k) => k.status === 'terverifikasi'
+  );
+
+  const pendingSwaps = swapData.filter(
+    (s) => s.status === 'menunggu'
+  );
+
+  const fullShifts = shiftData.filter(
+    (s) => s.sisa_kuota === 0
+  );
+
+  const totalQuota = shiftData.reduce(
+    (sum, s) => sum + Number(s.kuota || 0),
+    0
+  );
+
+  const totalParticipants = shiftData.reduce(
+    (sum, s) => sum + Number(s.terisi || 0),
+    0
+  );
+
+  const filledPct =
+    totalQuota > 0
+      ? Math.round((totalParticipants / totalQuota) * 100)
+      : 0;
+
+  const recentLogs = [...(db?.audit_logs || [])]
+    .sort(
+      (a, b) =>
+        b.created_at.localeCompare(a.created_at) ||
+        b.id_log - a.id_log
+    )
     .slice(0, 6);
 
   return (
@@ -45,7 +132,7 @@ export default function DasborKoordinatorPage() {
                 {pendingKrs.length} Menunggu
               </p>
               <p className="text-[12px] text-[#64748B] mt-2">
-                {db.krs_semester.filter((k) => k.status === 'terverifikasi').length} KRS terverifikasi
+                {verifiedKrs.length} KRS terverifikasi
               </p>
             </div>
           </div>
@@ -60,7 +147,7 @@ export default function DasborKoordinatorPage() {
                 {pendingSwaps.length} Menunggu
               </p>
               <p className="text-[12px] text-[#64748B] mt-2">
-                {db.pengajuan_tukar_shift.length} total pengajuan
+                {swapData.length} total pengajuan
               </p>
             </div>
           </div>
@@ -74,10 +161,10 @@ export default function DasborKoordinatorPage() {
             </div>
             <div>
               <p className="text-[26px] font-bold tracking-tight text-[#0F172A] leading-none">
-                {db.pendaftaran_shift.length} Pendaftar
+                {totalParticipants} Pendaftar
               </p>
               <p className="text-[12px] text-[#64748B] mt-2">
-                Dari {shiftsWithQuota.length} shift aktif
+                Dari {shiftData.length} shift aktif
               </p>
             </div>
           </div>
@@ -113,7 +200,6 @@ export default function DasborKoordinatorPage() {
 
             <div className="divide-y divide-[#F1F5F9]">
               {pendingKrs.map((k) => {
-                const mhs = db.users.find((u) => u.id_user === k.id_user);
                 return (
                   <div
                     key={k.id_krs}
@@ -123,7 +209,7 @@ export default function DasborKoordinatorPage() {
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B] mt-1.5 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[13px] font-semibold text-[#0F172A] truncate">
-                          Verifikasi KRS — {mhs?.nama} ({mhs?.nomor_induk})
+                          Verifikasi KRS — {k.nama} ({k.nomor_induk})
                         </p>
                         <p className="text-[12px] text-[#64748B]">Menunggu pemeriksaan Koordinator</p>
                       </div>
@@ -139,10 +225,6 @@ export default function DasborKoordinatorPage() {
               })}
 
               {pendingSwaps.map((sw) => {
-                const reg = db.pendaftaran_shift.find((p) => p.id_pendaftaran === sw.id_pendaftaran);
-                const kmp = db.krs_praktikum.find((x) => x.id_krs_praktikum === reg?.id_krs_praktikum);
-                const krs = db.krs_semester.find((x) => x.id_krs === kmp?.id_krs);
-                const mhs = db.users.find((u) => u.id_user === krs?.id_user);
                 return (
                   <div
                     key={sw.id_pengajuan}
@@ -152,7 +234,7 @@ export default function DasborKoordinatorPage() {
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#0E4D53] mt-1.5 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[13px] font-semibold text-[#0F172A] truncate">
-                          Tukar Shift — {mhs?.nama} ({mhs?.nomor_induk})
+                          Tukar Shift — {sw.mahasiswa?.nama} ({sw.mahasiswa?.nomor_induk})
                         </p>
                         <p className="text-[12px] text-[#64748B] truncate">
                           Shift {sw.id_shift_asal} → Shift {sw.id_shift_tujuan} · {sw.alasan}
