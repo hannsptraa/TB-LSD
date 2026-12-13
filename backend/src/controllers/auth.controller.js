@@ -32,7 +32,7 @@ export const login = async (req, res) => {
 
         const loginIdentifier = identifier.trim();
 
-        // 3. Cari akun berdasarkan role dan identitas
+        // 3. Cari akun berdasarkan NIM/NIP atau email
         const query = `
             SELECT
                 id_user,
@@ -43,18 +43,11 @@ export const login = async (req, res) => {
                 role,
                 status_aktif
             FROM users
-            WHERE
-                (role = 'mahasiswa' AND nomor_induk = ?)
-                OR
-                (role = 'koordinator' AND (nomor_induk = ? OR email = ?))
-                OR
-                (role = 'kepala_lab' AND nomor_induk = ?)
+            WHERE nomor_induk = ? OR email = ?
             LIMIT 1
         `;
 
         const [rows] = await db.execute(query, [
-            loginIdentifier,
-            loginIdentifier,
             loginIdentifier,
             loginIdentifier
         ]);
@@ -69,15 +62,7 @@ export const login = async (req, res) => {
             });
         }
 
-        // 5. Periksa status akun
-        if (Number(user.status_aktif) !== 1) {
-            return res.status(403).json({
-                success: false,
-                message: 'Akun tidak aktif. Hubungi administrator.'
-            });
-        }
-
-        // 6. Bandingkan password dengan hash database
+        // 5. Bandingkan password dengan hash database
         const passwordValid = await bcrypt.compare(
             password,
             user.password_hash
@@ -87,6 +72,14 @@ export const login = async (req, res) => {
             return res.status(401).json({
                 success: false,
                 message: 'Identitas atau password salah.'
+            });
+        }
+
+        // 6. Periksa status akun (setelah password terbukti benar)
+        if (Number(user.status_aktif) !== 1) {
+            return res.status(403).json({
+                success: false,
+                message: 'Akun tidak aktif. Hubungi administrator.'
             });
         }
 
